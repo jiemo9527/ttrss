@@ -4,7 +4,7 @@
 
 ## 本仓库维护范围
 
-- **自动同步上游**：每小时检查 Awesome-TTRSS 与 TT-RSS 应用；有更新时自动导入，推送候选分支并开 PR、跑全量测试（回归 + 镜像构建 + 订阅抓取 e2e）；**需人工确认后合并**，合并到 `main` 后才发布镜像。`upstream-lock.json` 记录当前同步到的提交。
+- **手动同步上游**：不再通过 GitHub Actions 自动同步；需要跟进 Awesome-TTRSS 或 TT-RSS 应用时，本地运行 `scripts/sync-upstream.py` 导入更新，经 PR 跑完测试（回归 + 镜像构建 + 订阅抓取 e2e）并人工确认合并到 `main` 后再发布镜像。`upstream-lock.json` 记录当前同步到的提交。
 - 集成 `src/bridge.php`：FlareSolverr RSS bridge，密钥只通过 `/etc/ttrss-bridge.key` 挂载；保留旧 `?key=` 用法，推荐 `X-Bridge-Key` 请求头，避免密钥进入 URL 日志。
 - **对 TT-RSS 源码的修改放在 `patches/`**，构建时打进镜像（不是容器启动时注入）：
   - 订阅更新间隔增加 **1/3/5/10 分钟**选项；
@@ -34,18 +34,7 @@ volumes:
 
 ## 更新流程
 
-自动（`.github/workflows/upstream.yml`，每小时第 7 分钟，也可手动触发）：
-
-1. `scripts/sync-upstream.py --apply` 取 Awesome-TTRSS `main` 与 TT-RSS `main` 的最新提交。
-2. 容器上游的变更以补丁方式三方合并导入；本仓库自有的 `README.md`、`docker-compose.yml`、`.github/workflows`、`dependabot.yml` 不被覆盖，上游 README / workflows 归档到 `docs/` 供对照。TT-RSS 应用更新只改 `Dockerfile` 的 `TTRSS_REF`。
-3. 同步前会在新的 TT-RSS 提交上试打 `patches/*.patch`；打不上就停下。
-4. 候选提交推到 `bot/upstream-sync`，在该分支触发完整测试（只验证不发布），并开 / 更新同步 PR。
-5. **人工审查上游 diff 与检查结果后合并 PR**；`main` 受分支保护，必须通过 `test` 与 `e2e` 检查，禁止强推和删除。合并后的 push 发布镜像。
-6. 冲突、补丁打不上或上游历史改写时不推送候选，自动开一个 “Upstream sync needs attention” issue。
-
-仓库需在 Settings → Actions → General → Workflow permissions 启用 **Allow GitHub Actions to create and approve pull requests**。默认 token 权限仍保持只读，各 job 单独声明所需写权限；同步流程只创建 / 更新 PR，不批准或自动合并。仅当同 key 候选包含当前 `main` 且对应开放 PR 存在时才跳过；若推送成功但开 PR 失败，下次运行会重试。GitHub API 查询失败会报告错误，不作为已完成处理。
-
-手动处理冲突：
+手动同步上游（已移除自动同步 workflow，按需在本地执行）：
 
 ```sh
 git fetch upstream
@@ -53,7 +42,12 @@ python scripts/sync-upstream.py           # 只检查
 python scripts/sync-upstream.py --apply   # 本地生成同步提交，冲突时报告文件
 ```
 
-解决后推到新分支并开 PR，检查通过后合并；合并到 `main` 才会触发发布。
+同步脚本行为：
+
+1. `scripts/sync-upstream.py --apply` 取 Awesome-TTRSS `main` 与 TT-RSS `main` 的最新提交。
+2. 容器上游的变更以补丁方式三方合并导入；本仓库自有的 `README.md`、`docker-compose.yml`、`.github/workflows`、`dependabot.yml` 不被覆盖，上游 README / workflows 归档到 `docs/` 供对照。TT-RSS 应用更新只改 `Dockerfile` 的 `TTRSS_REF`。
+3. 同步前会在新的 TT-RSS 提交上试打 `patches/*.patch`；打不上就停下。
+4. 本地审查上游 diff 并解决冲突后，推到新分支开 PR；`main` 受分支保护，必须通过 `test` 与 `e2e` 检查，禁止强推和删除。合并到 `main` 才会触发发布。
 
 ### 修改 / 新增 TT-RSS 源码补丁
 
