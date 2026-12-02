@@ -15,7 +15,7 @@
 - PHP 固定为 **8.3.37**（Alpine 包 `php83=8.3.37-r0`），CLI、PHP-FPM 与 OPcache 在镜像测试中校验；后续安全补丁确认后再更新 Dockerfile 的 `PHP_PACKAGE_VERSION` 与对应测试。每日重建不自动更换 PHP 补丁版本。
 - 维护 nginx 安全基线（`scripts/check-nginx-version.sh`：1.30.7+ 稳定版或 1.31.9+），构建和冒烟测试都会校验，低于基线直接失败。
 - **自带主题 `enterprise` / `enterprise_night` / `enterprise_auto`**（`themes/enterprise/`）：构建时用固定版本 TT-RSS 的 LESS 源码编译并放进 `themes.local/`，只是新增可选项，不改默认值和现有用户的选择。TT-RSS 升级后如果主题对应的上游结构变了，构建会直接失败，不会悄悄发出样式错乱的镜像。切换与回退方法见 [themes/enterprise/README.md](themes/enterprise/README.md)。
-- GitHub Actions 发布 `ghcr.io/jiemo9527/ttrss:<sha7>`、`<sha7>-<日期>` 和 `latest`，支持 amd64/arm64。每天重建一次，拉入 Alpine 的安全更新（nginx、PHP、OpenSSL 等）。生产建议固定带日期的标签；镜像发布不会自动部署到服务器。
+- GitHub Actions 发布 `ghcr.io/jiemo9527/ttrss:<sha7>`、`<sha7>-<日期>` 和 `latest`，支持 amd64/arm64。每天重建一次，拉入 Alpine 仓库中未固定版本的软件包更新（如 nginx、OpenSSL）；PHP 当前精确固定，需单独修改约束后升级。生产建议固定镜像 digest；带日期标签可辅助追踪，镜像发布不会自动部署到服务器。
 
 ## 配置
 
@@ -73,12 +73,22 @@ git diff > /path/to/ttrss/patches/0001-update-intervals-and-feed-ports.patch
 ```sh
 python tests/sync-upstream-test.py
 TEST_IMAGE=ghcr.io/jiemo9527/ttrss:<tag> sh tests/maintenance-smoke.sh
-IMAGE=ghcr.io/jiemo9527/ttrss:<tag> sh tests/e2e.local.sh   # 本机 Docker 跑订阅抓取 e2e
+# 以下 e2e 只允许在独立的一次性 Docker 环境运行，禁止在生产主机运行。
+IMAGE=ghcr.io/jiemo9527/ttrss:<tag> sh tests/e2e.local.sh
 ```
+
+**测试隔离警告**：当前 e2e 脚本使用固定容器名 `ttrss`、`database.postgres`、`feed`、网络 `e2e` 和端口 `181`，清理时会删除同名容器。`package.json` 中部分 `docker:*` 命令也会删除 `ttrss`。不能在生产 Docker 主机运行这些命令；手工候选测试应使用独有名称和隔离数据库，测试结束核对并删除自己的匿名卷。
 
 ## 快速刷新的实际效果
 
 刷新频率由两部分决定：订阅的更新间隔（1/3/5/10 分钟选项），以及更新守护进程的轮询间隔 `TTRSS_DAEMON_SLEEP_INTERVAL`（TT-RSS 默认 **120 秒**）。想让 1 分钟选项真正生效，还需设置 `TTRSS_DAEMON_SLEEP_INTERVAL=60`；订阅数量多时同时关注 `TTRSS_DAEMON_MAX_JOBS`、`TTRSS_DAEMON_FEED_LIMIT`。
+
+## Compose 与清理边界
+
+- 仓库 Compose 是通用示例，与实际部署分别维护；不要覆盖现有数据库主版本、数据路径、端口和自有配置。
+- 配置整理保留明确的业务参数和中文注释。轻量部署可保留日志轮转；健康检查、健康依赖和额外停止宽限不是运行必需项，不随格式整理自动加入。
+- 数据库密码可集中到部署目录 `.env`，使用限制权限；文件不入库。验证解析后的配置等价时只比较，不输出凭据。
+- 清理仅针对确认无引用的测试资源和过时备份。先验证最近回滚备份可读取并保留匹配镜像，不执行全局卷清理，不删除生产数据、缓存或 bridge key。
 
 ## 与现有部署迁移
 
