@@ -2,11 +2,11 @@
   "container": {
     "repository": "HenryQW/Awesome-TTRSS",
     "branch": "main",
-    "commit": "6e2bafe03945fce540e15f00bf49eeaff0635c26"
+    "commit": "7738669a26c02f1787e8dde3498adcccacf0971f"
   },
   "application": {
     "repository": "tt-rss/tt-rss",
     "branch": "main",
-    "commit": "7240fb58efef5471a92b0937f81acc6aa3eca6a7"
+    "commit": "1f26cf0c77e4777a12a8082472f255de5e5a384b"
   }
 }
