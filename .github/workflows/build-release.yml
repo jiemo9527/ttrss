@@ -38,8 +38,21 @@ jobs:
           ! sh scripts/check-nginx-version.sh 1.31.8
           sh -n scripts/fetch-github-archive.sh
           sh tests/pinning-test.sh
+          sh -n tests/search-regression.sh
+          php -l tests/search-query-test.php
+          node --check tests/search-panel-test.cjs
           python3 tests/sync-upstream-test.py
           python3 scripts/sync-upstream.py
+      # 仅使用 runner 上的合成数据和测试角色，不读取生产配置或部署密钥。
+      - name: Search regression tests
+        env:
+          SEARCH_TEST_DSN: pgsql:host=127.0.0.1;port=5432;dbname=postgres
+          SEARCH_TEST_USER: search_test
+          SEARCH_TEST_PASSWORD: search_test
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres psql -c "CREATE USER search_test PASSWORD 'search_test'"
+          sh tests/search-regression.sh
 
   e2e:
     runs-on: ubuntu-24.04
