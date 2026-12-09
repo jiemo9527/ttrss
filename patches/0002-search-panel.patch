@@ -1,0 +1,642 @@
+diff --git a/classes/Feeds.php b/classes/Feeds.php
+--- a/classes/Feeds.php
++++ b/classes/Feeds.php
+@@ -560,6 +560,7 @@
+ 			"show_language" => true,
+ 			"show_syntax_help" => count(PluginHost::getInstance()->get_hooks(PluginHost::HOOK_SEARCH)) == 0,
+ 			"all_languages" => Pref_Feeds::get_ts_languages(),
++			"labels" => Labels::get_all((int) $_SESSION['uid']),
+ 			"default_language" => Prefs::get(Prefs::DEFAULT_SEARCH_LANGUAGE, $_SESSION['uid'], $_SESSION['profile'] ?? null)
+ 		]);
+ 	}
+@@ -723,7 +724,7 @@
+ 		if (is_array($search) && $search[0]) {
+ 			$search_qpart = "";
+ 
+-			PluginHost::getInstance()->chain_hooks_callback(PluginHost::HOOK_SEARCH,
++			if (!str_starts_with($search[0], SearchQuery::PREFIX)) PluginHost::getInstance()->chain_hooks_callback(PluginHost::HOOK_SEARCH,
+ 				function ($result) use (&$search_qpart, &$search_words) {
+ 					if (!empty($result)) {
+ 						[$search_qpart, $search_words] = $result;
+@@ -762,7 +763,7 @@
+ 					}
+ 
+ 					$sth = $pdo->prepare("UPDATE ttrss_user_entries
+-						SET unread = false, last_read = NOW() WHERE ref_id IN
++						SET unread = false, last_read = NOW() WHERE owner_uid = $owner_uid AND ref_id IN
+ 							(SELECT id FROM
+ 								(SELECT DISTINCT id FROM ttrss_entries, ttrss_user_entries WHERE ref_id = id
+ 									AND owner_uid = ? AND unread = true AND feed_id IN
+@@ -781,7 +782,7 @@
+ 			} else if ($feed_id > 0) {
+ 
+ 				$sth = $pdo->prepare("UPDATE ttrss_user_entries
+-					SET unread = false, last_read = NOW() WHERE ref_id IN
++					SET unread = false, last_read = NOW() WHERE owner_uid = $owner_uid AND ref_id IN
+ 						(SELECT id FROM
+ 							(SELECT DISTINCT id FROM ttrss_entries, ttrss_user_entries WHERE ref_id = id
+ 								AND owner_uid = ? AND unread = true AND feed_id = ? AND $date_qpart AND $search_qpart) as tmp)");
+@@ -791,7 +792,7 @@
+ 
+ 				if ($feed_id == Feeds::FEED_STARRED) {
+ 					$sth = $pdo->prepare("UPDATE ttrss_user_entries
+-						SET unread = false, last_read = NOW() WHERE ref_id IN
++						SET unread = false, last_read = NOW() WHERE owner_uid = $owner_uid AND ref_id IN
+ 							(SELECT id FROM
+ 								(SELECT DISTINCT id FROM ttrss_entries, ttrss_user_entries WHERE ref_id = id
+ 									AND owner_uid = ? AND unread = true AND marked = true AND $date_qpart AND $search_qpart) as tmp)");
+@@ -800,7 +801,7 @@
+ 
+ 				if ($feed_id == Feeds::FEED_PUBLISHED) {
+ 					$sth = $pdo->prepare("UPDATE ttrss_user_entries
+-						SET unread = false, last_read = NOW() WHERE ref_id IN
++						SET unread = false, last_read = NOW() WHERE owner_uid = $owner_uid AND ref_id IN
+ 							(SELECT id FROM
+ 								(SELECT DISTINCT id FROM ttrss_entries, ttrss_user_entries WHERE ref_id = id
+ 									AND owner_uid = ? AND unread = true AND published = true AND $date_qpart AND $search_qpart) as tmp)");
+@@ -812,7 +813,7 @@
+ 					$intl = (int) Prefs::get(Prefs::FRESH_ARTICLE_MAX_AGE, $owner_uid, $profile);
+ 
+ 					$sth = $pdo->prepare("UPDATE ttrss_user_entries
+-						SET unread = false, last_read = NOW() WHERE ref_id IN
++						SET unread = false, last_read = NOW() WHERE owner_uid = $owner_uid AND ref_id IN
+ 							(SELECT id FROM
+ 								(SELECT DISTINCT id FROM ttrss_entries, ttrss_user_entries WHERE ref_id = id
+ 									AND owner_uid = ? AND score >= 0 AND unread = true AND date_entered > NOW() - INTERVAL '$intl hour'
+@@ -822,7 +823,7 @@
+ 
+ 				if ($feed_id == Feeds::FEED_ALL) {
+ 					$sth = $pdo->prepare("UPDATE ttrss_user_entries
+-						SET unread = false, last_read = NOW() WHERE ref_id IN
++						SET unread = false, last_read = NOW() WHERE owner_uid = $owner_uid AND ref_id IN
+ 							(SELECT id FROM
+ 								(SELECT DISTINCT id FROM ttrss_entries, ttrss_user_entries WHERE ref_id = id
+ 									AND owner_uid = ? AND unread = true AND $date_qpart AND $search_qpart) as tmp)");
+@@ -833,7 +834,7 @@
+ 				$label_id = Labels::feed_to_label_id($feed_id);
+ 
+ 				$sth = $pdo->prepare("UPDATE ttrss_user_entries
+-					SET unread = false, last_read = NOW() WHERE ref_id IN
++					SET unread = false, last_read = NOW() WHERE owner_uid = $owner_uid AND ref_id IN
+ 						(SELECT id FROM
+ 							(SELECT DISTINCT ttrss_entries.id FROM ttrss_entries, ttrss_user_entries, ttrss_user_labels2 WHERE ref_id = id
+ 								AND label_id = ? AND ref_id = article_id
+@@ -844,7 +845,7 @@
+ 			$tag_name = $feed_id_or_tag_name;
+ 
+ 			$sth = $pdo->prepare("UPDATE ttrss_user_entries
+-				SET unread = false, last_read = NOW() WHERE ref_id IN
++				SET unread = false, last_read = NOW() WHERE owner_uid = $owner_uid AND ref_id IN
+ 					(SELECT id FROM
+ 						(SELECT DISTINCT ttrss_entries.id FROM ttrss_entries, ttrss_user_entries, ttrss_tags WHERE ref_id = ttrss_entries.id
+ 							AND post_int_id = int_id AND tag_name = ?
+@@ -1390,7 +1391,7 @@
+ 		if ($search) {
+ 			$search_query_part = "";
+ 
+-			PluginHost::getInstance()->chain_hooks_callback(PluginHost::HOOK_SEARCH,
++			if (!str_starts_with($search, SearchQuery::PREFIX)) PluginHost::getInstance()->chain_hooks_callback(PluginHost::HOOK_SEARCH,
+ 				function ($result) use (&$search_query_part, &$search_words) {
+ 					if (!empty($result)) {
+ 						[$search_query_part, $search_words] = $result;
+@@ -1423,6 +1424,8 @@
+ 
+ 		$since_id_part = $since_id ? ('ttrss_entries.id > ' . $pdo->quote($since_id) . ' AND ') : '';
+ 
++		// 普通搜索的未读/收藏只由面板控制，不受阅读器当前显示模式隐式限制。
++		if (is_string($search) && str_starts_with($search, SearchQuery::PREFIX)) $view_mode = "all_articles";
+ 		$view_query_part = "";
+ 
+ 		if ($view_mode == "adaptive") {
+@@ -1579,7 +1582,7 @@
+ 		$last_updated = "";
+ 
+ 		if ($search) {
+-			$feed_title = T_sprintf("Search results: %s", $search);
++			$feed_title = str_starts_with($search, SearchQuery::PREFIX) ? __('Search results') : T_sprintf("Search results: %s", $search);
+ 		} else {
+ 			if ($cat_view) {
+ 				$feed_title = self::_get_cat_title($feed, $owner_uid);
+@@ -2072,6 +2075,8 @@
+ 	 * @return array{0: string, 1: array<int, string>} [$search_query_part, $search_words]
+ 	 */
+ 	private static function _search_to_sql(string $search, string $search_language, int $owner_uid, ?int $profile): array {
++		if (str_starts_with($search, SearchQuery::PREFIX)) return SearchQuery::compile($search, $owner_uid);
++
+ 		/**
+ 		 * A Search Query contains one or several Keyword(s).
+ 		 * Keywords containing spaces must be surrounded by quotes (").
+diff --git a/classes/SearchQuery.php b/classes/SearchQuery.php
+new file mode 100644
+--- /dev/null
++++ b/classes/SearchQuery.php
+@@ -0,0 +1,60 @@
++<?php
++// 普通搜索使用独立的结构化封装，避免关键词被当作高级指令。
++class SearchQuery {
++    const PREFIX = 'ttrss-search:';
++
++    static function decode(string $query): ?array {
++        if (!str_starts_with($query, self::PREFIX)) return null;
++        $data = json_decode(substr($query, strlen(self::PREFIX)), true);
++        if (!is_array($data) || !in_array($data['type'] ?? '', ['title', 'content', 'all'], true)) return [];
++        foreach (['text', 'author', 'tag'] as $key) {
++            if (isset($data[$key]) && (!is_string($data[$key]) || mb_strlen($data[$key]) > 4096)) return [];
++        }
++        foreach (['unread', 'starred'] as $key) {
++            if (isset($data[$key]) && !is_bool($data[$key])) return [];
++        }
++        if (isset($data['label']) && (!is_int($data['label']) || $data['label'] < 0)) return [];
++        return $data;
++    }
++
++    static function compile(string $query, int $owner_uid): array {
++        $data = self::decode($query);
++        if (!$data) return ['false', []];
++        $pdo = Db::pdo();
++        $parts = [];
++        $text = trim($data['text'] ?? '');
++        // 使用 ! 转义通配符，反斜杠、百分号和下划线保持字面含义。
++        $contains = static function (string $column, string $value) use ($pdo): string {
++            $pattern = '%' . strtr(mb_strtolower($value), ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
++            return "LOWER($column) LIKE " . $pdo->quote($pattern) . " ESCAPE '!'";
++        };
++        if ($text !== '') {
++            $title = $contains('ttrss_entries.title', $text);
++            // 正文排除 HTML 标签，并还原常见实体；不搜索标签属性和链接地址。
++            $body = "regexp_replace(COALESCE(ttrss_entries.content, ''), '<[^>]*>', '', 'g')";
++            foreach (['&nbsp;' => ' ', '&amp;' => '&', '&lt;' => '<', '&gt;' => '>', '&quot;' => '"', '&#39;' => "'"] as $entity => $value) {
++                $body = 'replace(' . $body . ', ' . $pdo->quote($entity) . ', ' . $pdo->quote($value) . ')';
++            }
++            $content = $contains($body, $text);
++            $parts[] = match ($data['type']) {
++                'title' => $title,
++                'content' => $content,
++                'all' => "($title OR $content)",
++            };
++        }
++        if (!empty($data['label'])) {
++            $label = (int) $data['label'];
++            $parts[] = "EXISTS (SELECT 1 FROM ttrss_user_labels2 ul JOIN ttrss_labels2 l ON l.id = ul.label_id WHERE ul.article_id = ttrss_entries.id AND l.id = $label AND l.owner_uid = $owner_uid)";
++        }
++        if (!empty($data['unread'])) $parts[] = 'ttrss_user_entries.unread = true';
++        if (!empty($data['starred'])) $parts[] = 'ttrss_user_entries.marked = true';
++        if (trim($data['author'] ?? '') !== '') $parts[] = $contains('COALESCE(ttrss_entries.author, \'\')', trim($data['author']));
++        if (trim($data['tag'] ?? '') !== '') {
++            $tag = $pdo->quote(mb_strtolower(trim($data['tag'])));
++            $parts[] = "EXISTS (SELECT 1 FROM ttrss_tags st WHERE st.post_int_id = ttrss_user_entries.int_id AND st.owner_uid = $owner_uid AND st.tag_name = $tag)";
++        }
++        if (!$parts) return ['false', []];
++        array_unshift($parts, "ttrss_user_entries.owner_uid = $owner_uid");
++        return ['(' . implode(' AND ', $parts) . ')', $text === '' ? [] : [$text]];
++    }
++}
+diff --git a/index.php b/index.php
+--- a/index.php
++++ b/index.php
+@@ -44,6 +44,7 @@
+ 	} ?>
+ 
+ 	<?= Config::get_override_links() ?>
++	<?= stylesheet_tag("css/search-panel.css") ?>
+ 
+ 	<script type="text/javascript">
+ 		const __csrf_token = "<?= $_SESSION["csrf_token"]; ?>";
+diff --git a/js/Feeds.js b/js/Feeds.js
+--- a/js/Feeds.js
++++ b/js/Feeds.js
+@@ -1,6 +1,6 @@
+ 'use strict'
+ 
+-/* global __, App, Headlines, xhr, fox, PluginHost, Notify, fox */
++/* global __, App, Headlines, xhr, fox, PluginHost, Notify, SearchPanel */
+ 
+ const	Feeds = {
+ 	FEED_ARCHIVED: 0,
+@@ -624,77 +624,7 @@
+ 		return [false, false];
+ 	},
+ 	search: function() {
+-		xhr.json("backend.php",
+-					{op: "Feeds", method: "search"},
+-					(reply) => {
+-						try {
+-							const dialog = new fox.SingleUseDialog({
+-								content: `
+-									<form onsubmit='return false'>
+-										<section>
+-											<fieldset>
+-												<input dojoType='dijit.form.ValidationTextBox' id='search_query'
+-													style='font-size : 16px; width : 540px;'
+-													placeHolder="${__("Search %s...").replace("%s", Feeds.getName(Feeds.getActive(), Feeds.activeIsCat()))}"
+-													name='query' type='search' value=''>
+-											</fieldset>
+-
+-											${reply.show_language ?
+-												`
+-												<fieldset>
+-													<label class='inline'>${__("Language:")}</label>
+-													${App.FormFields.select_tag("search_language", reply.default_language, reply.all_languages,
+-															{title: __('Used for word stemming')}, "search_language")}
+-												</fieldset>
+-												` : ''}
+-										</section>
+-
+-										<footer>
+-											${reply.show_syntax_help ?
+-												`${App.FormFields.button_tag(App.FormFields.icon("help") + " " + __("Search syntax"), "",
+-													{class: 'alt-info pull-left', onclick: "window.open('https://tt-rss.org/docs/Search.html', '_blank', 'noreferrer')"})}
+-													` : ''}
+-
+-											${App.FormFields.submit_tag(App.FormFields.icon("search") + " " + __('Search'), {onclick: "App.dialogOf(this).execute()"})}
+-											${App.FormFields.cancel_dialog_tag(__('Cancel'))}
+-										</footer>
+-									</form>
+-								`,
+-								title: __("Search"),
+-								execute: function () {
+-									if (this.validate()) {
+-										Feeds._search_query = this.attr('value');
+-
+-										// disallow empty queries
+-										if (!Feeds._search_query.query)
+-											Feeds._search_query = null;
+-
+-										this.hide();
+-										Feeds.reloadCurrent();
+-									}
+-								},
+-							});
+-
+-							const tmph = dojo.connect(dialog, 'onShow', function () {
+-								dojo.disconnect(tmph);
+-
+-								if (Feeds._search_query) {
+-									if (Feeds._search_query.query)
+-										dijit.byId('search_query')
+-											.attr('value', Feeds._search_query.query);
+-
+-									if (Feeds._search_query.search_language)
+-										dijit.byId('search_language')
+-											.attr('value', Feeds._search_query.search_language);
+-								}
+-							});
+-
+-							dialog.show();
+-						} catch (e) {
+-							App.Error.report(e);
+-						}
+-					});
+-
++		SearchPanel.open();
+ 	},
+ 	filter: function() {
+ 		const dialog = new fox.SingleUseDialog({
+diff --git a/js/Headlines.js b/js/Headlines.js
+--- a/js/Headlines.js
++++ b/js/Headlines.js
+@@ -2,7 +2,7 @@
+ 
+ /* global __, ngettext, Article, App */
+ /* global PluginHost, Notify, xhr, Feeds */
+-/* global CommonDialogs */
++/* global CommonDialogs, SearchPanel */
+ 
+ const Headlines = {
+ 	vgroup_last_feed: undefined,
+@@ -648,6 +648,7 @@
+ 
+ 		const tb = headlines['toolbar'];
+ 		const search_query = Feeds._search_query ? Feeds._search_query.query : "";
++		const search_summary = SearchPanel.summary(search_query);
+ 		const target = dijit.byId('toolbar-headlines');
+ 
+ 		// TODO: is this needed? destroyDescendants() below might take care of it (?)
+@@ -661,12 +662,12 @@
+ 			`
+ 				<span class='left'>
+ 					<a href="#" title="${__("Show as feed")}"
+-						onclick='CommonDialogs.generatedFeed("${headlines.id}", ${headlines.is_cat}, ${JSON.stringify(search_query)})'>
++						onclick='CommonDialogs.generatedFeed("${headlines.id}", ${headlines.is_cat}, ${App.escapeHtml(JSON.stringify(search_query))})'>
+ 						<i class='icon-syndicate material-icons'>rss_feed</i>
+ 					</a>
+ 					${tb.site_url ?
+ 						`<a class="feed_title" target="_blank" href="${App.escapeHtml(App.sanitizeUrl(tb.site_url))}" title="${tb.last_updated}">${tb.title}</a>` :
+-							`${search_query ? `<a href="#" onclick="Feeds.search(); return false" class="feed_title" title="${App.escapeHtml(search_query)}">${tb.title}</a>
++							`${search_query ? `<a href="#" onclick="Feeds.search(); return false" class="feed_title" title="${App.escapeHtml(search_summary)}">${App.escapeHtml(search_summary)}</a>
+ 							<span class="cancel_search">(<a href="#" onclick="Feeds.cancelSearch(); return false">${__("Cancel search")}</a>)</span>` :
+ 								`<span class="feed_title">${tb.title}</span>`}`}
+ 					${tb.error ? `<i title="${App.escapeHtml(tb.error)}" class='material-icons icon-error'>error</i>` : ''}
+diff --git a/js/tt-rss.js b/js/tt-rss.js
+--- a/js/tt-rss.js
++++ b/js/tt-rss.js
+@@ -44,6 +44,7 @@
+ 	"fox/PluginHost",
+ 	"fox/CommonFilters",
+ 	"fox/CommonDialogs",
++	"fox/SearchPanel",
+ 	"fox/Feeds",
+ 	"fox/Headlines",
+ 	"fox/Article",
+diff --git a/js/SearchPanel.js b/js/SearchPanel.js
+new file mode 100644
+--- /dev/null
++++ b/js/SearchPanel.js
+@@ -0,0 +1,201 @@
++'use strict';
++/* global Feeds, App, xhr */
++/* exported SearchPanel */
++// 原生弹窗与样式均独立作用域，颜色在打开时从用户当前主题读取。
++const SearchPanel = {
++	prefix: 'ttrss-search:',
++	_draft: null,
++	_dialog: null,
++	_loading: false,
++	decode(query) {
++		if (!query?.startsWith(this.prefix)) return null;
++		try {
++			const data = JSON.parse(query.slice(this.prefix.length));
++			return ['title', 'content', 'all'].includes(data.type) ? data : null;
++		} catch { return null; }
++	},
++	summary(query) {
++		const data = this.decode(query);
++		if (!data) return query || '';
++		const parts = [];
++		if (data.text) parts.push(({title: '标题', content: '正文', all: '标题或正文'})[data.type] + '：' + data.text);
++		if (data.label) parts.push('标签：' + (data.labelCaption || '已选标签'));
++		if (data.unread) parts.push('仅未读');
++		if (data.starred) parts.push('仅收藏');
++		if (data.author) parts.push('作者：' + data.author);
++		if (data.tag) parts.push('文章标签：' + data.tag);
++		return parts.join(' · ');
++	},
++	open() {
++		if (this._dialog) { this._dialog.querySelector('[name=text]').focus(); return; }
++		if (this._loading) return;
++		this._loading = true;
++		const request = xhr.json('backend.php', {op: 'Feeds', method: 'search'}, reply => {
++			this._loading = false;
++			try { this.show(reply); } catch (e) { App.Error.report(e); }
++		}, error => { this._loading = false; App.Error.report(error); });
++		request?.catch(() => { this._loading = false; });
++	},
++	show(reply) {
++		const previousFocus = document.activeElement;
++		const active = Feeds._search_query;
++		const parsed = this.decode(active?.query);
++		const defaultState = {type: 'title', text: '', label: 0, unread: false, starred: false, author: '', tag: '', scope: 'current'};
++		let mode = parsed ? 'simple' : active ? 'syntax' : this._draft?.mode || 'simple';
++		let state = {...defaultState, ...(this._draft?.state || {}), ...(parsed || {})};
++		let raw = mode === 'syntax' && active ? active.query : this._draft?.raw || '';
++		let language = active?.search_language || this._draft?.language || reply.default_language || 'simple';
++		const labels = Array.isArray(reply.labels) ? reply.labels : [];
++		const origin = {feed: Feeds.getActive(), is_cat: Feeds.activeIsCat()};
++		if (active && this._origin && origin.feed === Feeds.FEED_ALL) Object.assign(origin, this._origin);
++		const dialog = document.createElement('dialog');
++		dialog.className = 'ttrss-search';
++		dialog.setAttribute('aria-labelledby', 'ttrss-search-title');
++		// 此处仅包含固定模板；服务端标签和关键词统一通过 textContent / value 写入。
++		dialog.innerHTML = `
++			<form novalidate>
++				<div class="sp-heading"><h2 id="ttrss-search-title">搜索文章</h2><button type="button" data-action="close" aria-label="关闭搜索">×</button></div>
++				<div class="sp-input"><span class="material-icons" aria-hidden="true">search</span><input name="text" type="text" placeholder="搜索文章…" aria-label="搜索关键词" autocomplete="off" maxlength="4096"><button type="button" data-action="clear" aria-label="清空关键词" hidden>×</button></div>
++				<div class="sp-body">
++					<div data-part="simple">
++						<div class="sp-types" role="group" aria-label="搜索类型"><button type="button" data-type="title">标题</button><button type="button" data-type="content">正文</button><button type="button" data-type="all">全文</button><span data-part="hint">包含关键词</span></div>
++						<div class="sp-filters"><select name="scope" aria-label="搜索范围"><option value="current">当前分类 / 订阅</option><option value="all">全部文章</option></select><button type="button" data-action="labels" aria-expanded="false" aria-controls="sp-labels">标签：不限 ▾</button><button type="button" data-toggle="unread" aria-pressed="false">未读</button><button type="button" data-toggle="starred" aria-pressed="false">收藏</button></div>
++						<div id="sp-labels" data-part="labels" class="sp-labels" hidden><input name="labelQuery" placeholder="查找用户标签…" aria-label="查找用户标签" autocomplete="off"><div data-part="labelOptions"></div><p data-part="labelEmpty" hidden>没有匹配的标签</p></div>
++						<button type="button" data-action="more" class="sp-more" aria-expanded="false" aria-controls="sp-advanced">更多筛选 ›</button>
++						<div id="sp-advanced" data-part="advanced" class="sp-advanced" hidden><label>作者<input name="author" placeholder="作者名包含…" maxlength="4096"></label><label>文章标签（Tag）<input name="tag" placeholder="输入完整标签名称" maxlength="4096"></label></div>
++						<div data-part="chips" class="sp-chips" hidden></div>
++						<button type="button" data-action="syntax" class="sp-mode">高级语法 →</button>
++					</div>
++					<div data-part="syntax" hidden><label class="sp-language">分词语言 <select name="language" aria-label="分词语言"></select></label><p class="sp-explain">支持原生搜索语法，例如 title:更新 unread:true。</p><a href="https://tt-rss.org/docs/Search.html" target="_blank" rel="noreferrer">语法帮助 ↗</a><button type="button" data-action="simple" class="sp-mode">← 返回简单搜索</button></div>
++					<p role="alert" class="sp-error" hidden></p>
++				</div>
++				<div class="sp-footer"><span><kbd>↵</kbd> 搜索 <kbd>Esc</kbd> 关闭</span><button type="submit" class="sp-submit">搜索 <span aria-hidden="true">↵</span></button></div>
++			</form>`;
++		const $ = selector => dialog.querySelector(selector);
++		const field = name => $(`[name=${name}]`);
++		const part = name => $(`[data-part=${name}]`);
++		field('scope').options[0].textContent = '当前：' + (Feeds.getName(origin.feed, origin.is_cat) || '分类 / 订阅');
++		field('text').value = mode === 'syntax' ? raw : state.text;
++		for (const name of ['author', 'tag', 'scope']) field(name).value = state[name];
++		// 所有用户数据只经 textContent / value 输出，标签标题不拼入 HTML。
++		for (const [value, caption] of Object.entries(reply.all_languages || {simple: 'Simple'})) {
++			const option = document.createElement('option'); option.value = value; option.textContent = caption; field('language').append(option);
++		}
++		field('language').value = language;
++		if (!field('language').value) field('language').value = reply.default_language || 'simple';
++		const save = () => {
++			if (mode === 'simple') state.text = field('text').value; else raw = field('text').value;
++			for (const name of ['author', 'tag', 'scope']) state[name] = field(name).value;
++			language = field('language').value;
++			this._draft = {mode, state: {...state}, raw, language};
++		};
++		const closeLabels = () => { part('labels').hidden = true; $('[data-action=labels]').setAttribute('aria-expanded', 'false'); };
++		const renderLabels = () => {
++			const target = part('labelOptions'); target.replaceChildren();
++			const list = [{id: 0, caption: '不限'}, ...labels].filter(l => l.caption.toLocaleLowerCase().includes(field('labelQuery').value.toLocaleLowerCase()));
++			for (const label of list) {
++				const button = document.createElement('button'); button.type = 'button'; button.dataset.label = label.id; button.textContent = label.caption; button.setAttribute('aria-pressed', String(Number(state.label) === Number(label.id)));
++				button.onclick = () => { state.label = Number(label.id); state.labelCaption = label.caption; closeLabels(); render(); $('[data-action=labels]').focus(); };
++				target.append(button);
++			}
++			part('labelEmpty').hidden = list.length > 0;
++		};
++		const addChip = (text, remove) => {
++			const button = document.createElement('button'); button.type = 'button'; button.className = 'sp-chip'; button.textContent = text + ' ×'; button.setAttribute('aria-label', '移除' + text); button.onclick = () => { remove(); render(); }; part('chips').append(button);
++		};
++		const render = () => {
++			save();
++			part('simple').hidden = mode !== 'simple'; part('syntax').hidden = mode === 'simple';
++			$('#ttrss-search-title').textContent = mode === 'simple' ? '搜索文章' : '高级语法';
++			field('text').placeholder = mode === 'simple' ? '搜索文章…' : '例如 title:更新 unread:true';
++			$('[data-action=clear]').hidden = !field('text').value;
++			part('hint').textContent = state.type === 'all' ? '标题或正文' : '包含关键词';
++			dialog.querySelectorAll('[data-type]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === state.type)));
++			dialog.querySelectorAll('[data-toggle]').forEach(b => b.setAttribute('aria-pressed', String(state[b.dataset.toggle])));
++			const label = labels.find(l => Number(l.id) === state.label);
++			$('[data-action=labels]').textContent = '标签：' + (state.label ? label?.caption || state.labelCaption || '已选标签' : '不限') + ' ▾';
++			$('[data-action=labels]').classList.toggle('sp-selected', !!state.label);
++			part('chips').replaceChildren();
++			if (state.label) addChip('标签：' + (label?.caption || state.labelCaption || '已选标签'), () => { state.label = 0; });
++			if (state.unread) addChip('仅未读', () => { state.unread = false; });
++			if (state.starred) addChip('仅收藏', () => { state.starred = false; });
++			for (const [name, caption] of [['author', '作者'], ['tag', '文章标签']]) if (state[name].trim()) addChip(caption + '：' + state[name], () => { field(name).value = ''; });
++			const filtered = part('chips').children.length > 0;
++			if (filtered) {
++				const reset = document.createElement('button'); reset.type = 'button'; reset.dataset.action = 'reset'; reset.textContent = '重置筛选'; part('chips').append(reset);
++			}
++			part('chips').hidden = !filtered;
++			$('[role=alert]').hidden = true;
++		};
++		const changeMode = next => {
++			save(); mode = next; field('text').value = next === 'simple' ? state.text : raw; closeLabels(); render(); field('text').focus();
++		};
++		dialog.addEventListener('input', e => { if (e.target.name === 'labelQuery') renderLabels(); else render(); });
++		dialog.addEventListener('change', save);
++		dialog.addEventListener('click', e => {
++			const button = e.target.closest('button'); if (!button) return;
++			if (button.dataset.type) { state.type = button.dataset.type; render(); }
++			if (button.dataset.toggle) { state[button.dataset.toggle] = !state[button.dataset.toggle]; render(); }
++			switch (button.dataset.action) {
++				case 'close': dialog.close(); break;
++				case 'clear': field('text').value = ''; render(); field('text').focus(); break;
++				case 'labels': {
++					const show = part('labels').hidden; part('labels').hidden = !show; button.setAttribute('aria-expanded', String(show));
++					if (show) { field('labelQuery').value = ''; renderLabels(); field('labelQuery').focus(); } break;
++				}
++				case 'more': part('advanced').hidden = !part('advanced').hidden; button.setAttribute('aria-expanded', String(!part('advanced').hidden)); break;
++				case 'syntax': changeMode('syntax'); break;
++				case 'simple': changeMode('simple'); break;
++				case 'reset': state.label = 0; state.unread = state.starred = false; field('author').value = field('tag').value = ''; render(); break;
++			}
++		});
++		dialog.addEventListener('keydown', e => {
++			// 阻止阅读器快捷键抢占面板控件，输入法确认不触发搜索。
++			e.stopPropagation();
++			if (e.isComposing && e.key === 'Enter') e.preventDefault();
++			if (e.key === 'Escape') {
++				e.preventDefault();
++				if (!part('labels').hidden) { closeLabels(); $('[data-action=labels]').focus(); } else dialog.close();
++			}
++			if (e.key === 'Enter' && e.target.name === 'labelQuery' && !e.isComposing) { e.preventDefault(); part('labelOptions').querySelector('button')?.click(); }
++		});
++		dialog.addEventListener('keypress', e => e.stopPropagation());
++		$('form').onsubmit = e => {
++			e.preventDefault(); save();
++			if (!(mode === 'syntax' ? raw.trim() : state.text.trim() || state.label || state.unread || state.starred || state.author.trim() || state.tag.trim())) {
++				$('[role=alert]').textContent = '输入关键词，或至少选择一个筛选条件。'; $('[role=alert]').hidden = false; field('text').focus(); return;
++			}
++			// JSON 转义尖括号，兼容上游 clean() 的 strip_tags 以及生成订阅地址。
++			const query = mode === 'syntax' ? raw : this.prefix + JSON.stringify(state).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
++			this._origin = origin;
++			Feeds._search_query = {query, search_language: language};
++			dialog.close();
++			if (state.scope === 'all') Feeds.open({feed: Feeds.FEED_ALL, is_cat: false});
++			else Feeds.open({...origin});
++		};
++		const updateTheme = () => {
++			const host = document.getElementById('main') || document.body;
++			const probe = document.createElement('a'); probe.textContent = 'a'; probe.style.cssText = 'position:absolute;visibility:hidden'; host.append(probe);
++			const accent = getComputedStyle(probe).color; probe.remove();
++			const style = getComputedStyle(host);
++			dialog.style.setProperty('--sp-accent', accent);
++			dialog.style.setProperty('--sp-ink', style.color);
++			// 透明容器向上取背景；Canvas 保留浏览器的明暗色系兜底。
++			let background = 'Canvas';
++			for (let node = host; node; node = node.parentElement) {
++				const value = getComputedStyle(node).backgroundColor;
++				if (value !== 'rgba(0, 0, 0, 0)' && value !== 'transparent') { background = value; break; }
++			}
++			dialog.style.setProperty('--sp-surface', background);
++			dialog.style.fontFamily = style.fontFamily;
++		};
++		const observer = new MutationObserver(updateTheme);
++		const media = window.matchMedia?.('(prefers-color-scheme: dark)');
++		const onLoad = e => { if (e.target.tagName === 'LINK') updateTheme(); };
++		dialog.addEventListener('close', () => { save(); observer.disconnect(); document.removeEventListener('load', onLoad, true); media?.removeEventListener('change', updateTheme); this._dialog = null; dialog.remove(); if (previousFocus?.isConnected) previousFocus.focus(); });
++		document.body.append(dialog); this._dialog = dialog;
++		observer.observe(document.head, {subtree: true, attributes: true, childList: true, attributeFilter: ['href', 'media', 'disabled']});
++		document.addEventListener('load', onLoad, true); media?.addEventListener('change', updateTheme);
++		updateTheme(); render(); dialog.showModal(); field('text').focus();
++	}
++};
+diff --git a/css/search-panel.css b/css/search-panel.css
+new file mode 100644
+--- /dev/null
++++ b/css/search-panel.css
+@@ -0,0 +1,91 @@
++/* 搜索面板仅使用当前主题提供的颜色，不固定品牌强调色。 */
++dialog.ttrss-search {
++    --sp-accent: LinkText;
++    --sp-ink: CanvasText;
++    --sp-surface: Canvas;
++    --sp-soft: color-mix(in srgb, var(--sp-accent) 11%, var(--sp-surface));
++    --sp-line: color-mix(in srgb, var(--sp-ink) 19%, var(--sp-surface));
++    --sp-muted: color-mix(in srgb, var(--sp-ink) 74%, var(--sp-surface));
++    --sp-hover: color-mix(in srgb, var(--sp-ink) 6%, var(--sp-surface));
++    box-sizing: border-box;
++    width: min(600px, calc(100vw - 32px));
++    max-width: none;
++    max-height: calc(100dvh - 32px);
++    margin: auto;
++    padding: 0;
++    overflow: auto;
++    border: 1px solid var(--sp-line);
++    border-radius: 12px;
++    background: var(--sp-surface);
++    color: var(--sp-ink);
++    box-shadow: 0 16px 56px #0003, 0 2px 8px #0001;
++    font-size: 14px;
++    line-height: 1.6;
++    text-align: left;
++}
++dialog.ttrss-search::backdrop { background: #10182855; }
++.ttrss-search *, .ttrss-search *::before, .ttrss-search *::after { box-sizing: border-box; }
++.ttrss-search [hidden] { display: none !important; }
++.ttrss-search form { padding: 0; margin: 0; }
++.ttrss-search button, .ttrss-search input, .ttrss-search select { font: inherit; color: inherit; border-radius: 6px; box-shadow: none; }
++.ttrss-search button { border: 0; cursor: pointer; background: transparent; min-height: 36px; padding: 5px 10px; text-transform: none; letter-spacing: normal; }
++.ttrss-search button:hover { background: var(--sp-hover); }
++.ttrss-search :focus-visible { outline: 2px solid var(--sp-accent); outline-offset: 2px; }
++.ttrss-search input, .ttrss-search select { background: var(--sp-surface); border: 1px solid var(--sp-line); min-width: 0; }
++.ttrss-search input::placeholder { color: var(--sp-muted); opacity: 1; }
++.ttrss-search .sp-heading { padding: 13px 20px 0; display: flex; align-items: center; justify-content: space-between; }
++.ttrss-search .sp-heading h2 { margin: 0; color: var(--sp-muted); font-size: 13px; font-weight: 500; }
++.ttrss-search .sp-heading button { min-width: 36px; font-size: 22px; color: var(--sp-muted); }
++.ttrss-search .sp-input { margin: 7px 20px 0; padding-bottom: 14px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--sp-line); }
++.ttrss-search .sp-input:focus-within { border-color: var(--sp-accent); }
++.ttrss-search .sp-input .material-icons { color: var(--sp-accent); font-size: 23px; }
++.ttrss-search .sp-input input { font-size: 23px; flex: 1; width: 100%; border: 0; background: transparent; outline: none; padding: 7px 0; }
++.ttrss-search .sp-input button { font-size: 22px; color: var(--sp-muted); }
++.ttrss-search .sp-body { padding: 18px 20px; }
++.ttrss-search .sp-types { display: flex; align-items: center; gap: 4px; margin-bottom: 16px; }
++.ttrss-search .sp-types button { min-width: 64px; color: var(--sp-muted); }
++.ttrss-search .sp-types span { font-size: 12px; color: var(--sp-muted); margin-left: 8px; }
++.ttrss-search button[aria-pressed=true], .ttrss-search button.sp-selected { background: var(--sp-soft); color: var(--sp-accent); }
++.ttrss-search .sp-types button[aria-pressed=true] { font-weight: 600; }
++.ttrss-search .sp-filters { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
++.ttrss-search .sp-filters button, .ttrss-search .sp-filters select { border: 1px solid var(--sp-line); min-height: 36px; padding: 5px 10px; color: var(--sp-muted); max-width: 100%; }
++.ttrss-search .sp-filters button[aria-pressed=true], .ttrss-search .sp-filters button.sp-selected { color: var(--sp-accent); border-color: transparent; }
++.ttrss-search [data-action=labels] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.ttrss-search .sp-more, .ttrss-search .sp-mode { font-size: 12px; color: var(--sp-muted); padding-left: 0; margin-top: 10px; }
++.ttrss-search .sp-mode { display: block; color: var(--sp-accent); margin-top: 4px; }
++.ttrss-search .sp-more:hover, .ttrss-search .sp-mode:hover { background: transparent; text-decoration: underline; }
++.ttrss-search .sp-advanced { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; border-top: 1px solid var(--sp-line); padding-top: 12px; margin-top: 6px; }
++.ttrss-search .sp-advanced label, .ttrss-search .sp-language { color: var(--sp-muted); font-size: 12px; }
++.ttrss-search .sp-advanced input { display: block; width: 100%; margin-top: 6px; padding: 9px 10px; color: var(--sp-ink); }
++.ttrss-search .sp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
++.ttrss-search .sp-chips button { font-size: 12px; min-height: 30px; overflow-wrap: anywhere; text-align: left; }
++.ttrss-search .sp-chips .sp-chip { color: var(--sp-accent); background: var(--sp-soft); }
++.ttrss-search [data-action=reset] { color: var(--sp-muted); }
++.ttrss-search .sp-labels { margin-top: 12px; padding: 12px; background: var(--sp-hover); border: 1px solid var(--sp-line); border-radius: 6px; }
++.ttrss-search .sp-labels input { width: 100%; padding: 8px 10px; }
++.ttrss-search [data-part=labelOptions] { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; max-height: 180px; overflow: auto; }
++.ttrss-search [data-part=labelOptions] button { overflow-wrap: anywhere; text-align: left; max-width: 100%; }
++.ttrss-search .sp-labels p, .ttrss-search .sp-explain { font-size: 12px; color: var(--sp-muted); margin: 8px 0; }
++.ttrss-search .sp-language select { padding: 6px 10px; margin-left: 8px; }
++.ttrss-search a { color: var(--sp-accent); font-size: 12px; }
++.ttrss-search .sp-error { color: var(--sp-ink); font-size: 13px; margin: 10px 0 0; }
++.ttrss-search .sp-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--sp-line); background: var(--sp-hover); }
++.ttrss-search .sp-footer>span { color: var(--sp-muted); font-size: 12px; }
++.ttrss-search kbd { font: 11px "Cascadia Mono", Consolas, monospace; border: 1px solid var(--sp-line); border-radius: 4px; padding: 2px 4px; margin-right: 3px; }
++.ttrss-search .sp-submit { display: flex; align-items: center; gap: 16px; min-height: 38px; padding: 7px 18px; background: var(--sp-soft); color: var(--sp-accent); border: 1px solid color-mix(in srgb, var(--sp-accent) 45%, var(--sp-surface)); font-weight: 600; }
++.ttrss-search .sp-submit:hover { background: color-mix(in srgb, var(--sp-accent) 18%, var(--sp-surface)); }
++.ttrss-search .sp-submit span { opacity: .7; }
++@media (max-width: 640px) {
++    .ttrss-search .sp-body { padding: 14px 16px; }
++    .ttrss-search .sp-heading { padding: 12px 16px 0; }
++    .ttrss-search .sp-input { margin: 7px 16px 0; }
++    .ttrss-search .sp-input input { font-size: 20px; }
++    .ttrss-search button, .ttrss-search .sp-filters button, .ttrss-search .sp-chips button, .ttrss-search .sp-filters select, .ttrss-search .sp-submit { min-height: 44px; }
++    .ttrss-search .sp-filters { gap: 6px; }
++    .ttrss-search .sp-filters button, .ttrss-search .sp-filters select { padding: 5px 8px; font-size: 13px; }
++    .ttrss-search .sp-types button { min-width: 60px; }
++    .ttrss-search .sp-types span { margin-left: 4px; }
++    .ttrss-search .sp-advanced { grid-template-columns: 1fr; }
++    .ttrss-search .sp-footer { padding: 12px 16px; }
++    .ttrss-search .sp-footer kbd { display: none; }
++}

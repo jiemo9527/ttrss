@@ -1,7 +1,9 @@
 <?php
 // Verifies patches/*.patch inside a built image (run by tests/maintenance-smoke.sh).
-chdir('/var/www');
-set_include_path('/var/www/include' . PATH_SEPARATOR . get_include_path());
+// 根目录通过环境变量显式传入，避免 php -- /dev/stdin 将参数作为目录。
+$root = getenv('PATCH_TEST_ROOT') ?: '/var/www';
+chdir($root);
+set_include_path($root . '/include' . PATH_SEPARATOR . get_include_path());
 require_once 'autoload.php';
 require_once 'functions.php';
 $fail = 0;
@@ -21,5 +23,12 @@ ok(array_keys($iv) === [-1, 0, 1, 3, 5, 10, 15, 30, 60, 240, 720, 1440, 10080], 
 $lock = (int) Config::get(Config::UPDATE_LOCK_MINUTES);
 ok($lock >= 1 && $lock <= 10, "update lock minutes = $lock");
 ok(str_contains(file_get_contents('classes/RSSUtils.php'), "INTERVAL '\$lock_minutes minute'"), 'stale-lock query uses UPDATE_LOCK_MINUTES');
+ok(class_exists(SearchQuery::class), '轻量搜索后端类已安装');
+foreach (['ttrss-search:{broken', 'ttrss-search:{"type":"sql"}', 'ttrss-search:{"type":"title","label":"1 OR true"}'] as $query) {
+    ok(SearchQuery::decode($query) === [], '无效搜索参数拒绝执行');
+}
+ok(SearchQuery::decode('title:更新') === null, '原生高级语法不改写');
+ok(SearchQuery::compile('ttrss-search:{broken', 1) === ['false', []], '无效搜索失败关闭');
+ok(is_file('js/SearchPanel.js') && is_file('css/search-panel.css'), '搜索面板资源已安装');
 echo $fail ? "patches: FAIL ($fail)\n" : "patches: PASS\n";
 exit($fail ? 1 : 0);
