@@ -17,6 +17,11 @@ XML
 </channel></rss>
 XML
 
+  # HTML 自动发现用独立源；验证读取的是发现后的 RSS，不是原网页。
+  sed 's@/1<@/html-discovered-item<@g' "$1/port1234.xml" > "$1/html-target.xml"
+  printf '%s\n' '<html><head><link rel="alternate" type="application/xml" href="/html-target.xml"></head><body>not RSS</body></html>' > "$1/discover.html"
+  printf '%s\n' '<html><head><link rel="alternate" type="application/rss+xml" href="/loop.html"></head><body>still HTML</body></html>' > "$1/loop.html"
+
   cat > "$1/feeds.opml" <<OPML
 <?xml version="1.0" encoding="utf-8"?>
 <opml version="1.0"><head><title>e2e</title></head><body>

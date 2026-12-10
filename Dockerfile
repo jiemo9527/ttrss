@@ -2,7 +2,7 @@ FROM docker.io/alpine:3.24 AS builder
 
 RUN apk add --update tar curl git gcc musl-dev gnu-libiconv-dev
 
-ARG TTRSS_REF=1f26cf0c77e4777a12a8082472f255de5e5a384b
+ARG TTRSS_REF=f79ed3682f7de5af0e83c155df444e543a41db1f
 
 # 插件与第三方主题固定到具体提交，避免构建时拉入移动分支上的未审查代码。
 # 升级时：核对上游变更后修改对应提交，并走 PR + CI。
