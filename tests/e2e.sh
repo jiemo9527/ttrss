@@ -12,7 +12,7 @@ sudo systemctl restart postgresql
 
 WORK=$(mktemp -d)
 write_fixtures "$WORK" host.docker.internal
-sudo cp "$WORK"/*.xml /var/www/html/
+sudo cp "$WORK"/*.xml "$WORK"/*.html /var/www/html/
 echo "server { listen 1234; root /var/www/html; }" | sudo tee /etc/nginx/conf.d/port1234.conf >/dev/null
 sudo systemctl start nginx
 
