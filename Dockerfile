@@ -1,4 +1,4 @@
-FROM docker.io/alpine:3.24 AS builder
+FROM docker.io/alpine:3.25 AS builder
 
 RUN apk add --update tar curl git gcc musl-dev gnu-libiconv-dev
 
@@ -75,7 +75,7 @@ RUN set -e \
   && npm install --no-audit --no-fund --ignore-scripts "less@${LESS_VERSION}" \
   && node /src/enterprise/build.mjs --ttrss /ttrss --out /out --node-modules /build
 
-FROM docker.io/alpine:3.24
+FROM docker.io/alpine:3.25
 
 LABEL maintainer="Henry<hi@henry.wang>"
 
