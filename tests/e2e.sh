@@ -23,4 +23,7 @@ psql() { PGPASSWORD=ttrss command psql -h 127.0.0.1 -U ttrss -d ttrss -tA -c "$1
 
 wait_for_ttrss
 subscribe_and_update "$WORK/feeds.opml"
+# 仅在 runner 的隔离实例验证新增订阅，不连接生产。
+docker exec -i -u nobody -w /var/www ttrss php -- /dev/stdin < tests/subscribe-html-test.php
+docker exec ttrss s6-setuidgid nobody php /var/www/update.php --force-update --feeds --force-refetch
 assert_feeds
