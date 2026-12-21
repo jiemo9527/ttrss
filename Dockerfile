@@ -1,8 +1,8 @@
-FROM docker.io/alpine:3.24 AS builder
+FROM docker.io/alpine:3.25 AS builder
 
 RUN apk add --update tar curl git gcc musl-dev gnu-libiconv-dev
 
-ARG TTRSS_REF=f79ed3682f7de5af0e83c155df444e543a41db1f
+ARG TTRSS_REF=db8f395e07f3c90c607efd9fde1bdc2e798c4e07
 
 # 插件与第三方主题固定到具体提交，避免构建时拉入移动分支上的未审查代码。
 # 升级时：核对上游变更后修改对应提交，并走 PR + CI。
@@ -75,7 +75,7 @@ RUN set -e \
   && npm install --no-audit --no-fund --ignore-scripts "less@${LESS_VERSION}" \
   && node /src/enterprise/build.mjs --ttrss /ttrss --out /out --node-modules /build
 
-FROM docker.io/alpine:3.24
+FROM docker.io/alpine:3.25
 
 LABEL maintainer="Henry<hi@henry.wang>"
 
@@ -101,9 +101,9 @@ ENV UPDATE_LOCK_MINUTES=3
 # 192.168/16, fc00::/7) are only fetched on these ports. Loopback/link-local are always blocked.
 ENV ALLOW_PORTS="80,443"
 
-# 固定 PHP 8.3.37；后续安全版本确认后再更新，不在重建时隐式换版。
+# 固定 PHP 8.3.38；后续安全版本确认后再更新，不在重建时隐式换版。
 ENV PHP_SUFFIX=83
-ARG PHP_PACKAGE_VERSION=8.3.37-r0
+ARG PHP_PACKAGE_VERSION=8.3.38-r0
 
 ENV SCRIPT_ROOT=/var/www
 

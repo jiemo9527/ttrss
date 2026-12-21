@@ -8,7 +8,7 @@
 - **刷新间隔**：支持 1 / 3 / 5 / 10 分钟选项，修改在镜像构建时通过源码补丁完成，不在容器启动时注入。
 - **订阅地址**：支持 HTTP / HTTPS；公网订阅源允许任意端口，内网源只允许 `ALLOW_PORTS` 中的端口，本机回环与链路本地地址始终拒绝。
 - **Bridge**：内置 `bridge.php`，通过挂载密钥鉴权，配合独立的 FlareSolverr 服务使用。
-- **运行环境**：PHP **8.3.37**，nginx 构建安全基线为 **1.30.7+ 稳定版或 1.31.9+**。
+- **运行环境**：PHP **8.3.38**，nginx 构建安全基线为 **1.30.7+ 稳定版或 1.31.9+**。
 - **多架构镜像**：发布到 GHCR，支持 `linux/amd64` / `linux/arm64`。
 - **供应链固定**：插件、第三方主题与 GitHub Actions 均固定到具体提交；`main` 受分支保护，只能经通过检查的 PR 合入。
 
@@ -73,7 +73,7 @@ sh tests/search-regression.sh
 ## 构建与发布约定
 
 - 中断的订阅更新多久后可重试由 `UPDATE_LOCK_MINUTES` 控制（1–10，镜像默认 3，上游固定 10）。
-- PHP 精确固定为 Alpine 包 `php83=8.3.37-r0`；修改版本需同步 CLI、FPM、OPcache 校验与冒烟测试。
+- PHP 精确固定为 Alpine 包 `php83=8.3.38-r0`；修改版本需同步 CLI、FPM、OPcache 校验与冒烟测试。
 - nginx 安全基线由 `scripts/check-nginx-version.sh` 统一校验，低于基线构建失败。
 - Enterprise 主题从固定版本 TT-RSS 的 LESS 源码编译到 `themes.local/`；上游结构不兼容时构建失败，不静默发布错误样式。
 - GitHub Actions 每日重建，更新未固定的 Alpine 软件包；PHP 不会随之自动升级。标签为 `<sha7>`、`<sha7>-<日期>` 和 `latest`，支持 amd64/arm64；生产建议固定 digest。
