@@ -213,7 +213,7 @@ diff --git a/js/Feeds.js b/js/Feeds.js
  
  const	Feeds = {
  	FEED_ARCHIVED: 0,
-@@ -624,77 +624,7 @@
+@@ -628,77 +628,7 @@
  		return [false, false];
  	},
  	search: function() {
@@ -228,7 +228,7 @@ diff --git a/js/Feeds.js b/js/Feeds.js
 -											<fieldset>
 -												<input dojoType='dijit.form.ValidationTextBox' id='search_query'
 -													style='font-size : 16px; width : 540px;'
--													placeHolder="${__("Search %s...").replace("%s", Feeds.getName(Feeds.getActive(), Feeds.activeIsCat()))}"
+-													placeHolder="${__("Search %s...").replace("%s", App.escapeHtml(App.unescapeHtml(Feeds.getName(Feeds.getActive(), Feeds.activeIsCat()))))}"
 -													name='query' type='search' value=''>
 -											</fieldset>
 -
@@ -309,19 +309,13 @@ diff --git a/js/Headlines.js b/js/Headlines.js
  		const tb = headlines['toolbar'];
  		const search_query = Feeds._search_query ? Feeds._search_query.query : "";
 +		const search_summary = SearchPanel.summary(search_query);
+ 		const generated_feed_args = [String(headlines.id), !!headlines.is_cat, search_query]
+ 			.map((arg) => App.escapeHtml(JSON.stringify(arg))).join(", ");
  		const target = dijit.byId('toolbar-headlines');
- 
- 		// TODO: is this needed? destroyDescendants() below might take care of it (?)
-@@ -661,12 +662,12 @@
- 			`
- 				<span class='left'>
- 					<a href="#" title="${__("Show as feed")}"
--						onclick='CommonDialogs.generatedFeed("${headlines.id}", ${headlines.is_cat}, ${JSON.stringify(search_query)})'>
-+						onclick='CommonDialogs.generatedFeed("${headlines.id}", ${headlines.is_cat}, ${App.escapeHtml(JSON.stringify(search_query))})'>
- 						<i class='icon-syndicate material-icons'>rss_feed</i>
+@@ -668,7 +669,7 @@
  					</a>
  					${tb.site_url ?
- 						`<a class="feed_title" target="_blank" href="${App.escapeHtml(App.sanitizeUrl(tb.site_url))}" title="${tb.last_updated}">${tb.title}</a>` :
+ 						`<a class="feed_title" target="_blank" href="${App.escapeHtml(App.sanitizeUrl(tb.site_url))}" title="${App.escapeHtml(tb.last_updated)}">${tb.title}</a>` :
 -							`${search_query ? `<a href="#" onclick="Feeds.search(); return false" class="feed_title" title="${App.escapeHtml(search_query)}">${tb.title}</a>
 +							`${search_query ? `<a href="#" onclick="Feeds.search(); return false" class="feed_title" title="${App.escapeHtml(search_summary)}">${App.escapeHtml(search_summary)}</a>
  							<span class="cancel_search">(<a href="#" onclick="Feeds.cancelSearch(); return false">${__("Cancel search")}</a>)</span>` :
