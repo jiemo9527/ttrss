@@ -11,7 +11,10 @@ function ok($c, $m) { global $fail; echo ($c ? "ok   " : "FAIL ") . "$m\n"; if (
 ok(UrlHelper::validate('http://1.1.1.1/rss', true) !== false, 'http feed on public host');
 ok(UrlHelper::validate('http://1.1.1.1:8080/rss', true) !== false, 'public host, non-standard port 8080');
 ok(UrlHelper::validate('https://1.1.1.1:8443/rss', true) !== false, 'public host, https non-standard port 8443');
-ok(UrlHelper::validate('http://127.0.0.1/rss', true) === false, 'loopback still blocked');
+$reason = null;
+ok(UrlHelper::validate('http://127.0.0.1/rss', true, $reason) === false, 'loopback still blocked');
+ok(is_string($reason) && $reason !== '', '拒绝回环地址时返回校验原因');
+ok(UrlHelper::validate('https://1.1.1.1:8443/rss', true, $reason) !== false && $reason === null, '允许公网自定义端口后清除旧错误');
 ok(UrlHelper::validate('http://169.254.169.254/latest/meta-data', true) === false, 'link-local/metadata still blocked');
 ok(UrlHelper::validate('http://10.0.0.5/rss', true) !== false, 'private host on port 80 allowed');
 $allowed = in_array(8877, UrlHelper::private_ports(), true);
