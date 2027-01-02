@@ -1,0 +1,31 @@
+diff --git a/classes/UrlHelper.php b/classes/UrlHelper.php
+index 081083b..468c307 100644
+--- a/classes/UrlHelper.php
++++ b/classes/UrlHelper.php
+@@ -51,6 +51,14 @@ class UrlHelper {
+ 			&& (\CURL_VERSION_SSL & ($version_info['features'] ?? 0)) !== 0;
+ 	}
+ 
++	/** 仅对 HTTPS 且当前 libcurl 支持 HTTP/2 时启用，明文 HTTP 保持 HTTP/1.1。 */
++	public static function prefers_http2(string $url): bool {
++		return self::using_curl()
++			&& strtolower((string) parse_url($url, PHP_URL_SCHEME)) === 'https'
++			&& defined('CURL_VERSION_HTTP2')
++			&& (curl_version()['features'] & \CURL_VERSION_HTTP2) !== 0;
++	}
++
+ 	private static function get_client(): GuzzleHttp\ClientInterface {
+ 		if (self::$client == null) {
+ 			self::$client = new GuzzleHttp\Client([
+@@ -489,6 +497,11 @@ class UrlHelper {
+ 			'curl' => [],
+ 		];
+ 
++		// 部分 Cloudflare 站点（如 linux.do）会拦截 HTTP/1.1；HTTPS 优先协商 HTTP/2，
++		// 服务器不支持时由 ALPN 自动回退 HTTP/1.1。
++		if (self::prefers_http2($url))
++			$req_options[GuzzleHttp\RequestOptions::VERSION] = '2.0';
++
+ 		if ($followlocation) {
+ 			$req_options[GuzzleHttp\RequestOptions::ALLOW_REDIRECTS] = [
+ 				'max' => 20,
